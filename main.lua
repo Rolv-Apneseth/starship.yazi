@@ -100,6 +100,21 @@ return {
         -- Replace default left header widget
         Header:children_remove(1, Header.LEFT)
         Header:children_add(function(self)
+            -- starship runs inside the current directory, so it has no output for URLs that aren't
+            -- local directories, such as search results. Show Yazi's own path there instead.
+            local cwd = self._tab.current.cwd
+            local is_regular
+            if cwd.spec then
+                is_regular = cwd.spec.is_regular
+            else
+                is_regular = cwd.is_regular
+            end
+            if not is_regular then
+                -- Unset when the right prompt's `redraw` override is in use
+                self._right_width = self._right_width or 0
+                return self:cwd()
+            end
+
             if hide_flags or not st.output_left then
                 return ui.Line.parse(st.output_left or "")
             end
