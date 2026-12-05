@@ -1,10 +1,28 @@
 --- @since 25.4.8
-
+---
+---Internal plugin state
+---@class State
+---@field _id string Plugin ID
+---@field cwd Url A URL representing the current working directory.
+---@field output_left string Left-side output from starship.
+---@field output_right string Right-side output from starship.
+---@field show_right_prompt boolean Whether the right-side prompt should be shown.
+---@field config_file string Absolute path to a starship config file.
 -- For development
 --[[ local function notify(message) ]]
 --[[     ya.notify({ title = "Starship", content = message, timeout = 3 }) ]]
 --[[ end ]]
 
+-- Save the given starship outputs to internal state
+--
+---@class Output
+---@field left string
+---@field right string
+---
+--- @param st State|{}
+--- @param outputs Output
+---
+--- @return nil
 local save = ya.sync(function(st, outputs)
     st.output_left = outputs.left
     st.output_right = outputs.right
@@ -49,7 +67,7 @@ return {
     ---@field count_separator string Set a custom separator between the count widget and the right prompt. Default value is " ", set to "" for no space.
 
     --- Setup plugin
-    --- @param st table State
+    --- @param st State|{}
     --- @param args SetupArgs|nil
     setup = function(st, args)
         local hide_flags = false
