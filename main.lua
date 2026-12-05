@@ -1,13 +1,35 @@
 --- @since 25.4.8
+---
+---Internal plugin state
+---@class State
+---@field _id string Plugin ID
+---@field cwd Url A URL representing the current working directory.
+---@field output_left string Left-side output from starship.
+---@field output_right string Right-side output from starship.
+---@field is_ok boolean Whether the starship commands ran successfully.
+---@field show_right_prompt boolean Whether the right-side prompt should be shown.
+---@field config_file string Absolute path to a starship config file.
 
--- For development
---[[ local function notify(message) ]]
---[[     ya.notify({ title = "Starship", content = message, timeout = 3 }) ]]
---[[ end ]]
+--- Notification wrapper
+local function notify(message)
+    ya.notify({ title = "Starship", content = message, timeout = 3 })
+end
 
+-- Save the given starship outputs to internal state
+--
+---@class Output
+---@field left string
+---@field right string
+---@field is_ok boolean
+---
+--- @param st State|{}
+--- @param outputs Output
+---
+--- @return nil
 local save = ya.sync(function(st, outputs)
     st.output_left = outputs.left
     st.output_right = outputs.right
+    st.is_ok = outputs.is_ok
 
     -- Support for versions later than v25.5.31 (not yet a full release as of writing this comment)
     local render = ui.render or ya.render
@@ -49,7 +71,7 @@ return {
     ---@field count_separator string Set a custom separator between the count widget and the right prompt. Default value is " ", set to "" for no space.
 
     --- Setup plugin
-    --- @param st table State
+    --- @param st State|{}
     --- @param args SetupArgs|nil
     setup = function(st, args)
         local hide_flags = false
@@ -100,6 +122,11 @@ return {
         -- Replace default left header widget
         Header:children_remove(1, Header.LEFT)
         Header:children_add(function(self)
+            -- Fallback to the default Header:cwd() output if starship ran into an error
+            if not st.is_ok then
+                return self:cwd()
+            end
+
             if hide_flags or not st.output_left then
                 return ui.Line.parse(st.output_left or "")
             end
@@ -180,6 +207,7 @@ return {
                 self._left_width = left:width()
 
                 local right = self:children_redraw(self.RIGHT)
+                self._right_width = right:width()
 
                 return {
                     ui.Line(left):area(self._area),
@@ -215,10 +243,19 @@ return {
 
         -- Setup commands for left and right prompts
         local function base_command()
+            local cwd = args[1]
+
+            -- Strip remote search URLs (i.e. 'search://<term>/<absolute_cwd>')
+            if cwd:find("^search://") then
+                cwd = cwd:gsub("^search://.*//", "")
+                -- Note that we match '//' above, stripping '/' from the beginning of CWD
+                cwd = "/" .. cwd
+            end
+
             return Command("starship")
                 :arg("prompt")
                 :stdin(Command.INHERIT)
-                :cwd(args[1])
+                :cwd(cwd)
                 :env("STARSHIP_SHELL", "")
                 :env("PWD", args[1])
         end
@@ -233,8 +270,12 @@ return {
         end
 
         -- Execute left prompt command and save output
-        local outputs = { left = "", right = "" }
-        local output_left = command_left:output()
+        local outputs = { left = "", right = "", is_ok = false }
+        local output_left, err_left = command_left:output()
+        if err_left ~= nil then
+            notify("Error with starship prompt: " .. tostring(err_left))
+            return save(outputs)
+        end
         if output_left then
             outputs.left = output_left.stdout:gsub("^%s+", "")
         end
@@ -242,12 +283,17 @@ return {
         -- If support for right prompt is enabled, execute right prompt command and save output
         local show_right_prompt = should_show_right_prompt()
         if show_right_prompt then
-            local output_right = command_right:output()
+            local output_right, err_right = command_right:output()
+            if err_right ~= nil then
+                notify("Error with (right) starship prompt: " .. tostring(err_right))
+                return save(outputs)
+            end
             if output_right then
                 outputs.right = output_right.stdout:gsub("^%s+", "")
             end
         end
 
+        outputs.is_ok = true
         save(outputs)
     end,
 }
