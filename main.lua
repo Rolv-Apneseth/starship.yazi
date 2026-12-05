@@ -198,6 +198,7 @@ return {
                 self._left_width = left:width()
 
                 local right = self:children_redraw(self.RIGHT)
+                self._right_width = right:width()
 
                 return {
                     ui.Line(left):area(self._area),
