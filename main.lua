@@ -243,10 +243,19 @@ return {
 
         -- Setup commands for left and right prompts
         local function base_command()
+            local cwd = args[1]
+
+            -- Strip remote search URLs (i.e. 'search://<term>/<absolute_cwd>')
+            if cwd:find("^search://") then
+                cwd = cwd:gsub("^search://.*//", "")
+                -- Note that we match '//' above, stripping '/' from the beginning of CWD
+                cwd = "/" .. cwd
+            end
+
             return Command("starship")
                 :arg("prompt")
                 :stdin(Command.INHERIT)
-                :cwd(args[1])
+                :cwd(cwd)
                 :env("STARSHIP_SHELL", "")
                 :env("PWD", args[1])
         end
